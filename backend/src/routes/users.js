@@ -4,12 +4,12 @@ const controllers = require('../controllers/users');
 
 router.get('/users', controllers.getAll);
 
-router.post('/users', controllers.create);
+// router.post('/users', controllers.create); 
 
-router.get('/users/:id', controllers.getById);
+router.get('/users/:id', controllers.getById); 
 
-router.put('/users/:id', controllers.update);
+// router.put('/users/:id', controllers.update);
 
-router.delete('/users/:id', controllers.delete);
+// router.delete('/users/:id', controllers.delete);
 
 module.exports = router;
