@@ -54,8 +54,6 @@ exports.getAll = async (req, res, next) => {
 
         const result = await DoctorModel.getAllPaginated({
             where,
-            include: doctorIncludes(dateRange),
-            distinct: true,
             page,
             limit
         });
