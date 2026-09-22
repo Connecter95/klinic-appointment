@@ -15,14 +15,6 @@ module.exports = (sequelize, DataTypes) => {
             type: DataTypes.UUID,
             allowNull: true
         },
-        requestedStartAt: {
-            type: DataTypes.DATE,
-            allowNull: false
-        },
-        requestedEndAt: {
-            type: DataTypes.DATE,
-            allowNull: false
-        },
         startAt: {
             type: DataTypes.DATE,
             allowNull: true

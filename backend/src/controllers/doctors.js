@@ -1,6 +1,7 @@
 const DoctorModel = require('../models').Doctor;
 const {Op} = require('sequelize');
 const errors = require('../errors');
+const {getAvailableSlots, getAvailableSlotsInRange} = require('../services/appointmentAvailability');
 
 const startOfToday = () => {
     const date = new Date();
@@ -39,7 +40,7 @@ const doctorIncludes = (dateRange) => [
     {
         association: 'appointments',
         required: false,
-        where: {requestedStartAt: dateRange}
+        where: {startAt: dateRange}
     }
 ];
 
@@ -76,6 +77,31 @@ exports.getById = async (req, res, next) => {
         res.json(doctor);
     } catch (ex) {
         next(errors.database(ex));
+    }
+};
+
+exports.getAvailableSlots = async (req, res, next) => {
+    try {
+        const {date, from, to} = req.query;
+
+        if (!date && (!from || !to)) {
+            return next(errors.badRequest('from and to dates are required.'));
+        }
+
+        const availability = date
+            ? [{date, slots: await getAvailableSlots(req.params.id, date)}]
+            : await getAvailableSlotsInRange(req.params.id, from, to);
+
+        if (availability === null) return next(errors.notFound('Doctor', req.params.id));
+
+        res.json({
+            doctorId: req.params.id,
+            from: availability[0].date,
+            to: availability[availability.length - 1].date,
+            days: availability
+        });
+    } catch (ex) {
+        next(ex.status ? ex : errors.database(ex));
     }
 };
 

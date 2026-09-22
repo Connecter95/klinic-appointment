@@ -1,0 +1,133 @@
+# Klinic Appointment Backend
+
+Express and Sequelize backend for users, patients, doctors, schedules, and appointments.
+
+## Setup
+
+Install dependencies:
+
+```bash
+npm install
+```
+
+Create `.env` from `.env.example` and configure the MySQL connection:
+
+```env
+NODE_ENV=development
+PORT=3000
+DB_HOST=127.0.0.1
+DB_PORT=3306
+DB_NAME=appointment_booking
+DB_USER=root
+DB_PASSWORD=
+```
+
+Start the server:
+
+```bash
+npm start
+```
+
+## Database Commands
+
+Run migrations:
+
+```bash
+npm run db:migrate
+```
+
+Check migration status:
+
+```bash
+npm run db:migrate:status
+```
+
+Undo the latest migration:
+
+```bash
+npm run db:migrate:undo
+```
+
+Run seed data:
+
+```bash
+npm run db:seed
+```
+
+Undo seed data:
+
+```bash
+npm run db:seed:undo
+```
+
+The seeder generates random users, patients, doctors, schedules, schedule periods, exceptions, and appointments across the next twelve months.
+
+## Demo Accounts
+
+These accounts are created by the seeder:
+
+| Role | Email | Password |
+| --- | --- | --- |
+| Patient | `patient@test.com` | `password` |
+| Receptionist | `receptionist@test.com` | `password` |
+
+These credentials are for local development only.
+
+## API Documentation
+
+After starting the server, open Swagger UI:
+
+```text
+http://localhost:3000/api-docs
+```
+
+## Appointment Workflow
+
+Get available slots for a doctor:
+
+```http
+GET /doctors/:doctorId/available-slots?from=2026-09-23&to=2026-10-10
+```
+
+The range is inclusive and cannot exceed 30 days. The response contains a `days` array with bookable slots for each date.
+
+A patient books one available slot:
+
+```http
+POST /appointments
+Content-Type: application/json
+
+{
+  "patientId": "patient-uuid",
+  "doctorId": "doctor-uuid",
+  "startAt": "2026-09-23T09:00:00.000Z",
+  "endAt": "2026-09-23T09:30:00.000Z"
+}
+```
+
+Booking validates the doctor schedule, exceptions, consultation duration, and existing appointments. Conflicting requests receive `409 Conflict`.
+
+A receptionist assigns an available doctor slot:
+
+```http
+PATCH /appointments/:appointmentId/assign
+Content-Type: application/json
+
+{
+  "doctorId": "doctor-uuid",
+  "startAt": "2026-09-23T09:00:00.000Z",
+  "endAt": "2026-09-23T09:30:00.000Z"
+}
+```
+
+The patient confirms the assigned appointment:
+
+```http
+PATCH /appointments/:appointmentId/confirm
+```
+
+Appointment status changes from `pending` to `approved` after confirmation.
+
+### Double-booking protection
+
+Booking and receptionist assignment are protected by the database unique index `uq_appointment_doctor_slot` on `appointments(doctor_id, start_at)`. The availability service performs the user-friendly pre-check, but the database is the final authority: if simultaneous requests target the same doctor and slot, only one insert/update can succeed and the other receives `409 Conflict`. This belongs at the database layer because it remains effective across multiple API processes and concurrent transactions.

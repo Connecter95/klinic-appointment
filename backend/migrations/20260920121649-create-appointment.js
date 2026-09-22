@@ -38,16 +38,6 @@ module.exports = {
           onDelete: 'RESTRICT',
         },
 
-        requested_start_at: {
-          type: Sequelize.DATE,
-          allowNull: false,
-        },
-
-        requested_end_at: {
-          type: Sequelize.DATE,
-          allowNull: false,
-        },
-
         start_at: {
           type: Sequelize.DATE,
           allowNull: true,
@@ -91,22 +81,10 @@ module.exports = {
       }
     );
 
-    await queryInterface.addIndex(
-      'appointments',
-      ['patient_id', 'requested_start_at'],
-      {
-        name: 'idx_appointment_patient_request',
-      }
-    );
-
-    await queryInterface.addIndex(
-      'appointments',
-      ['doctor_id', 'start_at'],
-      {
-        name: 'idx_appointment_doctor_start',
-      }
-    );
-
+    await queryInterface.addIndex('appointments', ['doctor_id', 'start_at'], {
+        unique: true,
+        name: 'uq_appointment_doctor_slot'
+    });
     await queryInterface.addIndex(
       'appointments',
       ['status'],

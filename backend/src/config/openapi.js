@@ -141,8 +141,6 @@ module.exports = {
                     id: {type: 'string', format: 'uuid'},
                     patientId: {type: 'string', format: 'uuid'},
                     doctorId: {type: 'string', format: 'uuid', nullable: true},
-                    requestedStartAt: {type: 'string', format: 'date-time'},
-                    requestedEndAt: {type: 'string', format: 'date-time'},
                     startAt: {type: 'string', format: 'date-time', nullable: true},
                     endAt: {type: 'string', format: 'date-time', nullable: true},
                     status: {type: 'string', enum: ['pending', 'approved', 'rejected', 'cancelled', 'completed']},
@@ -150,15 +148,14 @@ module.exports = {
                     doctor: {$ref: '#/components/schemas/Doctor'}
                 }
             },
-            AppointmentInput: {
+            BookingInput: {
                 type: 'object',
-                required: ['patientId', 'requestedStartAt', 'requestedEndAt'],
+                required: ['patientId', 'doctorId', 'startAt'],
                 properties: {
                     patientId: {type: 'string', format: 'uuid', example: '22222222-2222-4222-8222-222222222222'},
-                    doctorId: {type: 'string', format: 'uuid', nullable: true, example: '33333333-3333-4333-8333-333333333333'},
-                    requestedStartAt: {type: 'string', format: 'date-time', example: '2026-09-23T10:00:00.000Z'},
-                    requestedEndAt: {type: 'string', format: 'date-time', example: '2026-09-23T10:30:00.000Z'},
-                    status: {type: 'string', enum: ['pending', 'approved', 'rejected', 'cancelled', 'completed'], default: 'pending'}
+                    doctorId: {type: 'string', format: 'uuid', example: '33333333-3333-4333-8333-333333333333'},
+                    startAt: {type: 'string', format: 'date-time', example: '2026-09-23T10:00:00.000Z'},
+                    endAt: {type: 'string', format: 'date-time', example: '2026-09-23T10:30:00.000Z'}
                 }
             },
             PaginatedUsers: {
@@ -260,6 +257,24 @@ module.exports = {
             // put: {tags: ['Doctors'], summary: 'Update a doctor', requestBody: {required: true, content: {'application/json': {schema: {$ref: '#/components/schemas/DoctorInput'}}}}, responses: {200: {description: 'Updated doctor', content: {'application/json': {schema: {$ref: '#/components/schemas/Doctor'}}}}}},
             // delete: {tags: ['Doctors'], summary: 'Soft-delete a doctor', responses: {204: {description: 'Doctor deleted'}}}
         },
+        '/doctors/{id}/available-slots': {
+            get: {
+                tags: ['Doctors'],
+                summary: 'Get available appointment slots for a doctor',
+                parameters: [
+                    {$ref: '#/components/parameters/Id'},
+                    {name: 'from', in: 'query', required: true, schema: {type: 'string', format: 'date'}, example: '2026-09-23'},
+                    {name: 'to', in: 'query', required: true, schema: {type: 'string', format: 'date'}, example: '2026-10-10'}
+                ],
+                responses: {
+                    200: {
+                        description: 'Available slots',
+                        content: {'application/json': {example: {doctorId: '33333333-3333-4333-8333-333333333333', date: '2026-09-23', slots: [{startAt: '2026-09-23T09:00:00.000Z', endAt: '2026-09-23T09:30:00.000Z'}]}}}
+                    },
+                    404: {description: 'Doctor not found', content: {'application/json': {schema: {$ref: '#/components/schemas/Error'}}}}
+                }
+            }
+        },
         '/appointments': {
             get: {
                 tags: ['Appointments'],
@@ -271,14 +286,14 @@ module.exports = {
                     {$ref: '#/components/parameters/Page'},
                     {$ref: '#/components/parameters/Limit'}
                 ],
-                responses: {200: {description: 'Paginated appointments', content: {'application/json': {schema: {$ref: '#/components/schemas/PaginatedAppointments'}, example: {rows: [{id: '66666666-6666-4666-8666-666666666666', patientId: '22222222-2222-4222-8222-222222222222', doctorId: '33333333-3333-4333-8333-333333333333', requestedStartAt: '2026-09-23T10:00:00.000Z', requestedEndAt: '2026-09-23T10:30:00.000Z', status: 'pending'}], total: 1, page: 1, limit: 10, totalPages: 1}}}}}
+                responses: {200: {description: 'Paginated appointments', content: {'application/json': {schema: {$ref: '#/components/schemas/PaginatedAppointments'}, example: {rows: [{id: '66666666-6666-4666-8666-666666666666', patientId: '22222222-2222-4222-8222-222222222222', doctorId: '33333333-3333-4333-8333-333333333333', startAt: '2026-09-23T10:00:00.000Z', endAt: '2026-09-23T10:30:00.000Z', status: 'pending'}], total: 1, page: 1, limit: 10, totalPages: 1}}}}}
             },
             post: {
                 tags: ['Appointments'],
-                summary: 'Create an appointment',
+                summary: 'Book an available doctor slot for a patient',
                 requestBody: {
                     required: true,
-                    content: {'application/json': {schema: {$ref: '#/components/schemas/AppointmentInput'}}}
+                    content: {'application/json': {schema: {$ref: '#/components/schemas/BookingInput'}, example: {patientId: '22222222-2222-4222-8222-222222222222', doctorId: '33333333-3333-4333-8333-333333333333', startAt: '2026-09-23T10:00:00.000Z', endAt: '2026-09-23T10:30:00.000Z'}}}
                 },
                 responses: {
                     201: {
@@ -296,7 +311,7 @@ module.exports = {
                 summary: 'Update an appointment',
                 requestBody: {
                     required: true,
-                    content: {'application/json': {schema: {$ref: '#/components/schemas/AppointmentInput'}}}
+                    content: {'application/json': {schema: {$ref: '#/components/schemas/BookingInput'}}}
                 },
                 responses: {
                     200: {
@@ -306,6 +321,32 @@ module.exports = {
                 }
             },
             delete: {tags: ['Appointments'], summary: 'Soft-delete an appointment', responses: {204: {description: 'Appointment deleted'}}}
+        },
+        '/appointments/{id}/assign': {
+            patch: {
+                tags: ['Appointments'],
+                summary: 'Assign a doctor and available time slot',
+                parameters: [{$ref: '#/components/parameters/Id'}],
+                requestBody: {
+                    required: true,
+                    content: {'application/json': {example: {doctorId: '33333333-3333-4333-8333-333333333333', startAt: '2026-09-23T09:00:00.000Z', endAt: '2026-09-23T09:30:00.000Z'}}}
+                },
+                responses: {
+                    200: {description: 'Appointment assigned and awaiting patient confirmation', content: {'application/json': {schema: {$ref: '#/components/schemas/Appointment'}}}},
+                    409: {description: 'Time slot is unavailable', content: {'application/json': {schema: {$ref: '#/components/schemas/Error'}}}}
+                }
+            }
+        },
+        '/appointments/{id}/confirm': {
+            patch: {
+                tags: ['Appointments'],
+                summary: 'Confirm an assigned appointment',
+                parameters: [{$ref: '#/components/parameters/Id'}],
+                responses: {
+                    200: {description: 'Appointment confirmed', content: {'application/json': {schema: {$ref: '#/components/schemas/Appointment'}}}},
+                    400: {description: 'Appointment is not ready for confirmation', content: {'application/json': {schema: {$ref: '#/components/schemas/Error'}}}}
+                }
+            }
         }
     }
 };

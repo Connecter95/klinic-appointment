@@ -743,16 +743,6 @@ module.exports = {
         doctor_id:
           slot.doctor_id,
 
-        requested_start_at:
-          formatDate(
-            slot.start
-          ),
-
-        requested_end_at:
-          formatDate(
-            slot.end
-          ),
-
         start_at:
           formatDate(
             slot.start
