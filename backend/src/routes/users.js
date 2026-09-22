@@ -12,8 +12,4 @@ router.put('/users/:id', controllers.update);
 
 router.delete('/users/:id', controllers.delete);
 
-router.get('/users/:id/posts', controllers.getAllPostsByUserId);
-
-router.post('/users/:id/posts', controllers.createPost);
-
 module.exports = router;

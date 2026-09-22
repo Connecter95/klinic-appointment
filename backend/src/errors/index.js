@@ -1,18 +1,31 @@
-const fs = require('fs');
-const path = require('path');
-const basename = path.basename(__filename);
+const createError = (status, message, exception) => {
+    const error = new Error(message);
+    error.status = status;
 
-const errors = {};
+    if (exception) error.exception = exception;
 
-//Autoload errors
-fs
-    .readdirSync(__dirname)
-    .filter(file => {//Remove files that aren't .js files and the current file
-        return (file.indexOf('.') !== 0) && (file !== basename) && (file.slice(-3) === '.js');
-    })
-    .forEach(file => {//Require and use all routes in the folder
-        const error = path.join(__dirname, file);
-        errors[file.slice(0,-3)] = require(error);
-    })
- 
-module.exports = errors;
+    return error;
+};
+
+module.exports = {
+    notFound: (modelName, id) =>
+        createError(404, `${modelName} with id "${id}" was not found.`),
+
+    duplicate: (field) =>
+        createError(409, `${field} already exists.`),
+
+    badRequest: (message = 'The request is invalid.') =>
+        createError(400, message),
+
+    unauthorized: (message = 'Authentication is required.') =>
+        createError(401, message),
+
+    forbidden: (message = 'You do not have permission to perform this action.') =>
+        createError(403, message),
+
+    database: (exception) =>
+        createError(500, 'A database error has occurred.', exception),
+
+    routeNotFound: () =>
+        createError(404, "The requested API route doesn't exist.")
+};

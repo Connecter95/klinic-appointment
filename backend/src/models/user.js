@@ -1,34 +1,62 @@
+const baseMethods = require('./crud');
+
 module.exports = (sequelize, DataTypes) => {
-    //Definition
-    const User = sequelize.define('User',{
+    const User = sequelize.define('User', {
+        id: {
+            type: DataTypes.UUID,
+            defaultValue: DataTypes.UUIDV4,
+            primaryKey: true
+        },
         name: {
-            type: DataTypes.STRING,
+            type: DataTypes.STRING(100),
             allowNull: false
         },
         email: {
-            type: DataTypes.STRING,
+            type: DataTypes.STRING(255),
+            allowNull: false,
+            unique: true,
             validate: {
                 isEmail: true
-            },
-            unique: true,
+            }
+        },
+        passwordHash: {
+            type: DataTypes.STRING(255),
             allowNull: false
         },
-        password: {
-            type: DataTypes.STRING,
+        role: {
+            type: DataTypes.ENUM('patient', 'receptionist'),
             allowNull: false
+        }
+    }, {
+        tableName: 'users',
+        timestamps: true,
+        paranoid: true,
+        underscored: true,
+        defaultScope: {
+            attributes: {
+                exclude: ['passwordHash']
+            }
+        },
+        scopes: {
+            withPasswordHash: {
+                attributes: {
+                    include: ['passwordHash']
+                }
+            }
         }
     });
 
-    //Associations
+    baseMethods(User);
+
     User.associate = (models) => {
-        User.hasMany(models.Post, {
-            as: "posts", 
+        User.hasOne(models.Patient, {
+            as: 'patient',
             foreignKey: {
-                name: "authorId",
-                allowNull: "false"
+                name: 'userId',
+                allowNull: false
             }
         });
-    }
+    };
 
     return User;
 };

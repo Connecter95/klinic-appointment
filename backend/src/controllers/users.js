@@ -1,11 +1,24 @@
+const UserModel = require('../models').User;
 const db = require('../models');
+const {Op} = require('sequelize');
 const errors = require('../errors');
 
 exports.getAll = async (req,res,next) => {
     try {
-        const users = db.User;
-        const allUsers = await users.findAll();
-        await res.json(allUsers);
+        const where = {};
+        const {name, email, role, page, limit} = req.query;
+
+        if (name) where.name = {[Op.like]: `%${name}%`};
+        if (email) where.email = {[Op.like]: `%${email}%`};
+        if (role) where.role = role;
+
+        const result = await UserModel.getAllPaginated({
+            where,
+            include: [{association: 'patient'}],
+            page,
+            limit
+        });
+        await res.json(result);
     }
     catch (ex) {
         return next(errors.database(ex));
@@ -14,10 +27,9 @@ exports.getAll = async (req,res,next) => {
 
 exports.getById = async (req,res,next) => {
     try{
-        const users = db.User; 
-        const foundUser = await users.findByPk(req.params.id);
+        const foundUser = await UserModel.getById(req.params.id);
 
-        if (!foundUser) return next(errors.userNotFound());
+        if (!foundUser) return next(errors.notFound('User', req.params.id));
 
         await res.json(foundUser);
     }
@@ -28,8 +40,7 @@ exports.getById = async (req,res,next) => {
 
 exports.create = async (req,res,next) => {
     try{
-        const users = db.User;
-        const newUser = await users.create(req.body);
+        const newUser = await UserModel.createOne(req.body);
         await res.json(newUser);
     }
     catch (ex) {
@@ -39,12 +50,11 @@ exports.create = async (req,res,next) => {
 
 exports.update = async (req,res,next) => {
     try{
-        const users = db.User;
-        const foundUser = await users.findByPk(req.params.id);
+        const foundUser = await UserModel.getById(req.params.id);
         
-        if (!foundUser) return next(errors.userNotFound());
+        if (!foundUser) return next(errors.notFound('User', req.params.id));
 
-        const updatedUser = await foundUser.update(req.body);
+        const updatedUser = await UserModel.updateById(req.params.id, req.body);
         
         await res.json(updatedUser);       
     }
@@ -55,47 +65,15 @@ exports.update = async (req,res,next) => {
 
 exports.delete = async (req,res,next) => {
     try{
-        const users = db.User;
-        const foundUser = await users.findByPk(req.params.id);
+        const foundUser = await UserModel.getById(req.params.id);
 
-        if (!foundUser) return next(errors.userNotFound());
+        if (!foundUser) return next(errors.notFound('User', req.params.id));
         
-        await foundUser.destroy();
+        await UserModel.deleteById(req.params.id);
         await res.status(204);
         await res.end(); 
     }
     catch (ex) {
         await next(errors.database(ex));
-    }
-}
-
-exports.getAllPostsByUserId = async (req, res, next) => {
-    try{
-        const users = db.User;
-        const foundUser = await users.findByPk(req.params.id);
-
-        if (!foundUser) return next(errors.userNotFound());
-
-        const foundPosts = await foundUser.getPosts();
-        await res.json(foundPosts);
-    }
-    catch (ex) {
-        return next(errors.database(ex));
-    }
-}
-
-exports.createPost = async (req,res,next) => {
-    try{
-        const users = db.User; 
-        const foundUser = await users.findByPk(req.params.id);
-
-        if (!foundUser) return next(errors.userNotFound());
-
-        const posts = db.Post;
-        const newPost = await posts.create({...req.body, authorId: req.params.id});
-        await res.json(newPost);
-    }
-    catch (ex) {
-        return next(errors.database(ex));
     }
 }
