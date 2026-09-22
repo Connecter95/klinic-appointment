@@ -66,6 +66,10 @@ module.exports = (sequelize, DataTypes) => {
                 allowNull: false
             }
         });
+        Patient.hasMany(models.Appointment, {
+            as: 'appointments',
+            foreignKey: 'patientId'
+        });
     };
 
     return Patient;
