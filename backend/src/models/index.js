@@ -4,20 +4,12 @@
 const fs = require('fs');
 const path = require('path');
 const Sequelize = require('sequelize');
-require('dotenv').config({path: path.resolve(__dirname, '../../.env')});
 const basename = path.basename(__filename);
+const env = process.env.NODE_ENV || 'development';
+const config = require('../config/database')[env];
 const db = {};
 
-const sequelize = new Sequelize(
-  process.env.DB_NAME,
-  process.env.DB_USER,
-  process.env.DB_PASSWORD,
-  {
-    host: process.env.DB_HOST,
-    port: Number(process.env.DB_PORT || 3306),
-    dialect: 'mysql'
-  }
-);
+const sequelize = new Sequelize(config);
 
 fs
   .readdirSync(__dirname)
@@ -35,6 +27,7 @@ Object.keys(db).forEach(modelName => {
   }
 });
 
+db.sequelize = sequelize;
 db.Sequelize = Sequelize;
 
 module.exports = db;
