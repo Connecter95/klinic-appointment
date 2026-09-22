@@ -3,6 +3,13 @@ const db = require('../models');
 
 const activeStatuses = ['pending', 'approved'];
 
+const localDateKey = (date) => {
+    const year = date.getFullYear();
+    const month = String(date.getMonth() + 1).padStart(2, '0');
+    const day = String(date.getDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
+};
+
 const toDate = (value, fieldName) => {
     const date = new Date(value);
 
@@ -119,7 +126,7 @@ const getAvailableSlotsInRange = async (doctorId, fromValue, toValue, transactio
     for (let index = 0; index < dayCount; index++) {
         const date = new Date(from);
         date.setDate(from.getDate() + index);
-        const dateValue = date.toISOString().slice(0, 10);
+        const dateValue = localDateKey(date);
         const slots = await getAvailableSlotsForDate(doctorId, dateValue, transaction);
 
         if (slots === null) return null;
@@ -146,7 +153,7 @@ const assertAvailableSlot = async (doctorId, startAtValue, endAtValue, transacti
         throw error;
     }
 
-    const slots = await getAvailableSlots(doctorId, startAt.toISOString().slice(0, 10), transaction);
+    const slots = await getAvailableSlots(doctorId, localDateKey(startAt), transaction);
     const matchingSlot = slots.find(slot =>
         slot.startAt.getTime() === startAt.getTime() && slot.endAt.getTime() === endAt.getTime()
     );

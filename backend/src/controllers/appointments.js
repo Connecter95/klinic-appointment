@@ -1,5 +1,5 @@
 const AppointmentModel = require('../models').Appointment;
-const PatientModel = require('../models').Patients;
+const PatientModel = require('../models').Patient;
 const db = require('../models');
 const errors = require('../errors');
 const {assertAvailableSlot} = require('../services/appointmentAvailability');
@@ -64,6 +64,17 @@ exports.create = async (req, res, next) => {
             transaction
         });
         if (!patient) throw errors.notFound('Patient', req.user.userId);
+
+        const existingAppointment = await AppointmentModel.findOne({
+            where: {
+                patientId: patient.id,
+                status: ['pending']
+            },
+            transaction
+        });
+        if (existingAppointment) {
+            throw errors.badRequest('A patient can only have one active appointment.');
+        }
 
         const bookingStartAt = new Date(startAt);
         if (Number.isNaN(bookingStartAt.getTime())) {
