@@ -12,11 +12,19 @@ module.exports = {
         }
     ],
     tags: [
+        {name: 'Auth'},
         {name: 'Users'},
         {name: 'Doctors'},
         {name: 'Appointments'}
     ],
     components: {
+        securitySchemes: {
+            bearerAuth: {
+                type: 'http',
+                scheme: 'bearer',
+                bearerFormat: 'JWT'
+            }
+        },
         parameters: {
             Id: {
                 name: 'id',
@@ -191,6 +199,20 @@ module.exports = {
         }
     },
     paths: {
+        '/auth/login': {
+            post: {
+                tags: ['Auth'],
+                summary: 'Sign in with email and password',
+                requestBody: {
+                    required: true,
+                    content: {'application/json': {example: {email: 'patient@test.com', password: 'password'}}}
+                },
+                responses: {
+                    200: {description: 'JWT and user profile'},
+                    401: {description: 'Invalid credentials', content: {'application/json': {schema: {$ref: '#/components/schemas/Error'}}}}
+                }
+            }
+        },
         '/users': {
             get: {
                 tags: ['Users'],

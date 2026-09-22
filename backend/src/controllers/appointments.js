@@ -1,4 +1,5 @@
 const AppointmentModel = require('../models').Appointment;
+const PatientModel = require('../models').Patients;
 const db = require('../models');
 const errors = require('../errors');
 const {assertAvailableSlot} = require('../services/appointmentAvailability');
@@ -51,15 +52,18 @@ exports.create = async (req, res, next) => {
     let transaction;
 
     try {
-        const {patientId, doctorId, startAt, endAt} = req.body;
+        const {doctorId, startAt, endAt} = req.body;
 
-        if (!patientId || !doctorId || !startAt) {
-            return next(errors.badRequest('patientId, doctorId, and startAt are required.'));
+        if (!doctorId || !startAt) {
+            return next(errors.badRequest('doctorId and startAt are required.'));
         }
 
         transaction = await db.sequelize.transaction();
-        const patient = await db.Patient.findByPk(patientId, {transaction});
-        if (!patient) throw errors.notFound('Patient', patientId);
+        const patient = await PatientModel.findOne({
+            where: {userId: req.user.userId},
+            transaction
+        });
+        if (!patient) throw errors.notFound('Patient', req.user.userId);
 
         const bookingStartAt = new Date(startAt);
         if (Number.isNaN(bookingStartAt.getTime())) {
@@ -70,7 +74,7 @@ exports.create = async (req, res, next) => {
         if (!slot) throw errors.notFound('Doctor', doctorId);
 
         const appointment = await AppointmentModel.createOne({
-            patientId,
+            patientId: patient.id,
             doctorId,
             startAt: slot.startAt,
             endAt: slot.endAt,

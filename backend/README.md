@@ -81,6 +81,28 @@ After starting the server, open Swagger UI:
 http://localhost:3000/api-docs
 ```
 
+## Authentication
+
+Sign in with:
+
+```http
+POST /auth/login
+Content-Type: application/json
+
+{
+  "email": "patient@test.com",
+  "password": "password"
+}
+```
+
+The response contains a JWT. Send it on protected requests:
+
+```http
+Authorization: Bearer <token>
+```
+
+Patient booking routes require the `patient` role. Receptionist assignment and schedule routes require the `receptionist` role.
+
 ## Appointment Workflow
 
 Get available slots for a doctor:

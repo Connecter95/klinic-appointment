@@ -1,11 +1,12 @@
 const express = require('express');
 const router = express.Router();
 const controllers = require('../controllers/appointments');
+const {requireAuth, requireRole} = require('../middlewares/auth');
 
-router.get('/appointments', controllers.getAll);
-router.post('/appointments', controllers.create);
-router.patch('/appointments/:id/assign', controllers.assign);
-router.patch('/appointments/:id/confirm', controllers.confirm);
+router.get('/appointments', requireAuth, controllers.getAll);
+router.post('/appointments', requireAuth, requireRole('patient'), controllers.create);
+router.patch('/appointments/:id/assign', requireAuth, requireRole('receptionist'), controllers.assign);
+router.patch('/appointments/:id/confirm', requireAuth, requireRole('patient'), controllers.confirm);
 // router.get('/appointments/:id', controllers.getById);
 // router.put('/appointments/:id', controllers.update);
 // router.delete('/appointments/:id', controllers.delete);
