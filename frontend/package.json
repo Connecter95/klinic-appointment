@@ -13,12 +13,13 @@
   "license": "ISC",
   "type": "module",
   "dependencies": {
-    "@vitejs/plugin-vue": "latest",
     "@primevue/themes": "latest",
+    "@vitejs/plugin-vue": "latest",
+    "pinia": "^4.0.3",
     "primeicons": "latest",
     "primevue": "latest",
     "vite": "latest",
-    "vue": "latest"
-  },
-  "devDependencies": {}
+    "vue": "latest",
+    "vue-router": "^5.3.1"
+  }
 }

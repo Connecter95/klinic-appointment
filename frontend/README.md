@@ -2,6 +2,8 @@
 
 Vue 3 + PrimeVue interface for the patient and receptionist workflows.
 
+See [ARCHITECTURE.md](ARCHITECTURE.md) for the folder structure, state/data-flow rules, PrimeVue conventions, guarded lazy routes, and form-validation pattern.
+
 ## Run
 
 ```bash
