@@ -11,7 +11,7 @@ npm install
 npm run dev
 ```
 
-The Vite dev server runs at `http://localhost:5173` and proxies `/api` to the backend. Set `VITE_API_URL` when the backend is hosted elsewhere.
+The Vite dev server runs at `http://localhost:5173`. The frontend calls the backend directly using `VITE_API_URL`, which defaults to `http://localhost:3000`. Start the backend before signing in.
 
 ## Demo Login
 
@@ -48,7 +48,7 @@ One component covers these views because the primitive is the same: a time slot 
 - Patient: choose a doctor, search an inclusive availability range from 1 to 30 days, select a returned day and open slot, book it, and see confirmation. A backend `409 Conflict` is shown as a recoverable “slot was just booked” message.
 - Receptionist: switch between dense day and week schedule views, populated from backend appointments and each doctor's open slots, then click any booking for patient, doctor, time, status, and note details. The Patients screen is an API-backed table of all users; the Doctors screen is an API-backed doctor listing in the side menu.
 
-When the backend is offline, the patient screen keeps a demo fallback so the interaction can still be explored. With the backend running, booking calls `POST /appointments` and respects its conflict response.
+When the backend is offline, login and protected screens show a connection error rather than creating a tokenless local session. With the backend running, booking calls `POST /appointments` and respects its conflict response.
 
 Availability calls `GET /doctors/:id/available-slots?from=YYYY-MM-DD&to=YYYY-MM-DD`. The date pickers are limited to 30 days from today, and the API response supplies the selectable days and slots.
 

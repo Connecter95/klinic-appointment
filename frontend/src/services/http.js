@@ -16,8 +16,8 @@ const parseResponse = async (response) => {
     : await response.text();
 
   if (!response.ok) {
-    const message = typeof payload === "object" && payload?.message
-      ? payload.message
+    const message = typeof payload === "object" && (payload?.message || payload?.err?.message)
+      ? payload.message || payload.err.message
       : `Request failed with status ${response.status}.`;
     throw new ApiError(message, response.status, payload);
   }

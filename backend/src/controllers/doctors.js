@@ -68,9 +68,14 @@ exports.getAll = async (req, res, next) => {
 exports.getById = async (req, res, next) => {
     try {
         const dateRange = dateWindow(req.query.from, req.query.to);
-        const doctor = await DoctorModel.getById(req.params.id, {
-            include: doctorIncludes(dateRange)
-        });
+        const include = req.user.role === 'receptionist'
+            ? doctorIncludes(dateRange)
+            : [{
+                association: 'schedules',
+                required: false,
+                include: [{association: 'periods', required: false}]
+            }];
+        const doctor = await DoctorModel.getById(req.params.id, {include});
 
         if (!doctor) return next(errors.notFound('Doctor', req.params.id));
 

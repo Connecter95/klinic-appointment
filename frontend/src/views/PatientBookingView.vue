@@ -1,11 +1,12 @@
 <script setup>
+import { ref, watch } from "vue";
 import Button from "primevue/button";
 import DatePicker from "primevue/datepicker";
 import Message from "primevue/message";
 import ProgressSpinner from "primevue/progressspinner";
 import SlotGrid from "../components/SlotGrid.vue";
 
-defineProps({
+const props = defineProps({
 	doctors: { type: Array, default: () => [] }, selectedDoctor: { type: Object, default: null },
 	doctorsLoading: Boolean, doctorsPage: Number, doctorsTotalPages: Number,
 	apiError: { type: String, default: "" }, availabilityLoading: Boolean, availabilityDays: { type: Array, default: () => [] },
@@ -13,7 +14,15 @@ defineProps({
 	today: { type: Date, required: true }, maxAvailabilityDate: { type: Date, required: true }, maxToDate: { type: Date, required: true }, bookingBusy: Boolean, bookingError: { type: String, default: "" },
 	patientSlots: { type: Array, default: () => [] }, formatDate: { type: Function, required: true }, time: { type: Function, required: true },
 });
-defineEmits(["doctor-scroll", "choose-doctor", "update:fromDate", "update:toDate", "select-date", "select-slot", "book"]);
+const emit = defineEmits(["doctor-scroll", "choose-doctor", "update:date-range", "select-date", "select-slot", "book"]);
+const dateRange = ref([props.fromDate, props.toDate]);
+watch(() => [props.fromDate, props.toDate], ([from, to]) => {
+	dateRange.value = [from, to];
+});
+const commitDateRange = (range) => {
+	dateRange.value = range || [];
+	if (range?.[0] && range?.[1]) emit("update:date-range", range);
+};
 </script>
 
 <template>
@@ -34,8 +43,7 @@ defineEmits(["doctor-scroll", "choose-doctor", "update:fromDate", "update:toDate
 					<div class="panel-head"><div><span class="kicker">Availability</span><h2>{{ selectedDoctor.name }}</h2></div><span class="live-pill"><b />{{ availabilityLoading ? "Loading…" : "Open slots" }}</span></div>
 					<div v-if="availabilityLoading" class="availability-loading"><ProgressSpinner strokeWidth="4" /><span>Refreshing open slots…</span></div>
 					<div class="availability-range">
-						<label>From<DatePicker :modelValue="fromDate" dateFormat="yy-mm-dd" :minDate="today" :maxDate="maxAvailabilityDate" @update:modelValue="$emit('update:fromDate', $event)" /></label>
-						<label>To<DatePicker :modelValue="toDate" dateFormat="yy-mm-dd" :minDate="fromDate" :maxDate="maxToDate" @update:modelValue="$emit('update:toDate', $event)" /></label>
+						<label>Date range<DatePicker v-model="dateRange" selectionMode="range" dateFormat="yy-mm-dd" :minDate="today" :maxDate="maxAvailabilityDate" :manualInput="false" @update:modelValue="commitDateRange" /></label>
 					</div>
 					<div class="date-strip"><button v-for="day in availabilityDays" :key="day.date" :class="{ selected: selectedDate === day.date }" @click="$emit('select-date', day.date)"><small>{{ new Intl.DateTimeFormat("en-US", { weekday: "short" }).format(new Date(`${day.date}T12:00:00`)) }}</small><strong>{{ new Date(`${day.date}T12:00:00`).getDate() }}</strong></button></div>
 					<SlotGrid :slots="patientSlots" mode="patient" :selected-id="selectedSlot?.id" @select="$emit('select-slot', $event)" />

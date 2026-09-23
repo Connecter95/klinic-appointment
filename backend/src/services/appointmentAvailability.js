@@ -74,8 +74,6 @@ const getAvailableSlotsForDate = async (doctorId, dateValue, transaction) => {
         transaction
     });
 
-    if (exceptions.length > 0) return [];
-
     const slots = [];
     const duration = doctor.consultationMinutes * 60 * 1000;
 
@@ -86,7 +84,10 @@ const getAvailableSlotsForDate = async (doctorId, dateValue, transaction) => {
 
             for (let slotStart = periodStart; slotStart.getTime() + duration <= periodEnd.getTime(); slotStart = new Date(slotStart.getTime() + duration)) {
                 const slotEnd = new Date(slotStart.getTime() + duration);
-                if (!appointments.some(appointment => isOverlapping(slotStart, slotEnd, appointment))) {
+                const blockedByException = exceptions.some(exception =>
+                    isOverlapping(slotStart, slotEnd, exception)
+                );
+                if (!blockedByException && !appointments.some(appointment => isOverlapping(slotStart, slotEnd, appointment))) {
                     slots.push({startAt: slotStart, endAt: slotEnd});
                 }
             }

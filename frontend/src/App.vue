@@ -84,19 +84,16 @@ const signIn = async () => {
     loginError.value = Object.values(loginForm.errors)[0];
     return;
   }
-  const account = accounts[loginForm.values.email.toLowerCase()];
-  if (!account || account.password !== loginForm.values.password) {
-    loginError.value = "Use one of the demo credentials below.";
-    toast.add({ severity: "error", summary: "Sign in failed", detail: loginError.value, life: 4000 });
-    return;
-  }
   try {
     const result = await authApi.login(loginForm.values.email, loginForm.values.password);
+    const account = accounts[loginForm.values.email.toLowerCase()];
+    const user = result.user || {};
     sessionStore.setSession({
       token: result.token,
       email: loginForm.values.email,
-      ...account,
-      user: result.user,
+      role: user.role || account?.role,
+      name: user.name || account?.name || loginForm.values.email,
+      user,
     });
   } catch (error) {
     if (error.status === 401 || error.status === 400) {
@@ -134,6 +131,17 @@ const navigateTo = (nextScreen) => {
     doctors: "/reception/doctors",
   };
   router.push(paths[nextScreen]);
+};
+const updateBookingDateRange = (range) => {
+  const [from, to] = range || [];
+  if (!from || !to) return;
+  const rangeLength = Math.floor((to - from) / 86400000) + 1;
+  if (rangeLength > 30) {
+    toast.add({ severity: "warn", summary: "Date range is too long", detail: "Choose a range of 30 days or less.", life: 4000 });
+    return;
+  }
+  fromDate.value = from;
+  toDate.value = to;
 };
 const receptionSchedule = useReceptionSchedule({ receptionApi, session, toast, today, key, addDays });
 const receptionData = useReceptionData({ receptionApi, session, toast, onDoctorsLoaded: receptionSchedule.load });
@@ -302,8 +310,7 @@ const selectScheduleSlot = (slot) => {
         :time="time"
         @doctor-scroll="handleDoctorScroll"
         @choose-doctor="chooseDoctor"
-        @update:from-date="fromDate = $event"
-        @update:to-date="toDate = $event"
+        @update:date-range="updateBookingDateRange"
         @select-date="selectedDate = $event; selectedSlot = null"
         @select-slot="selectedSlot = $event"
         @book="reviewBooking"

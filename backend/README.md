@@ -4,6 +4,8 @@ Express and Sequelize backend for users, patients, doctors, schedules, and appoi
 
 ## Setup
 
+Prerequisites: Node.js 20+, MySQL 8+, and npm.
+
 Install dependencies:
 
 ```bash
@@ -21,6 +23,8 @@ DB_NAME=appointment_booking
 DB_USER=root
 DB_PASSWORD=
 ```
+
+Create the database named by `DB_NAME` before migrating. The API listens on `PORT` (3000 by default).
 
 Start the server:
 
@@ -54,12 +58,6 @@ Run seed data:
 npm run db:seed
 ```
 
-Undo seed data:
-
-```bash
-npm run db:seed:undo
-```
-
 The seeder generates random users, patients, doctors, schedules, schedule periods, exceptions, and appointments across the next twelve months.
 
 ## Demo Accounts
@@ -72,6 +70,19 @@ These accounts are created by the seeder:
 | Receptionist | `receptionist@test.com` | `password` |
 
 These credentials are for local development only.
+
+## Tests
+
+Run the concurrency integration test against a migrated test database:
+
+```bash
+# Run once in MySQL if the test database does not exist:
+# CREATE DATABASE appointment_booking_test;
+NODE_ENV=test npm run db:migrate
+npm test -- --runInBand
+```
+
+The test creates two temporary patients, sends two simultaneous booking requests for the same doctor/start time, and expects one `201 Created` and one `409 Conflict`. Configure `DB_TEST_NAME` and run migrations against that database before testing.
 
 ## API Documentation
 
@@ -161,4 +172,15 @@ Appointment status changes from `pending` to `approved` after confirmation.
 
 ### Double-booking protection
 
-Booking and receptionist assignment are protected by the database unique index `uq_appointment_doctor_slot` on `appointments(doctor_id, start_at)`. The availability service performs the user-friendly pre-check, but the database is the final authority: if simultaneous requests target the same doctor and slot, only one insert/update can succeed and the other receives `409 Conflict`. This belongs at the database layer because it remains effective across multiple API processes and concurrent transactions.
+Booking and receptionist assignment are protected by the database unique index `uq_appointment_doctor_slot` on `appointments(doctor_id, start_at)`. The availability service performs the user-friendly pre-check, but the database is the final authority: if simultaneous requests target the same doctor and slot, only one insert/update can succeed and the other receives `409 Conflict`. This belongs at the database layer because it remains effective across multiple API processes and concurrent transactions. A future cancellation design should also release the unique slot without deleting appointment history.
+
+## Small Linux VM Deployment
+
+Build the frontend and serve `frontend/dist` from Nginx. Run the API with a process manager such as PM2, with MySQL on the VM or a managed database:
+
+```text
+Internet -> Nginx/HTTPS -> frontend static files
+                       -> Node/Express on localhost:3000 -> MySQL
+```
+
+On release, install dependencies, run `npm run db:migrate`, build the frontend, then restart the API. Keep environment variables outside the repository, back up MySQL, and do not run the development seeder automatically in production.

@@ -18,8 +18,14 @@ exports.getAll = async (req, res, next) => {
         const where = {};
         const {status, patientId, doctorId, from, to, page, limit} = req.query;
 
+        if (req.user.role === 'patient') {
+            const patient = await PatientModel.findOne({where: {userId: req.user.userId}});
+            if (!patient) return next(errors.notFound('Patient', req.user.userId));
+            where.patientId = patient.id;
+        }
+
         if (status) where.status = status;
-        if (patientId) where.patientId = patientId;
+        if (patientId && req.user.role === 'receptionist') where.patientId = patientId;
         if (doctorId) where.doctorId = doctorId;
         if (from || to) {
             const start = from ? new Date(`${from}T00:00:00.000Z`) : null;
@@ -228,6 +234,10 @@ exports.confirm = async (req, res, next) => {
         const appointment = await AppointmentModel.findByPk(req.params.id);
 
         if (!appointment) return next(errors.notFound('Appointment', req.params.id));
+        const patient = await PatientModel.findOne({where: {userId: req.user.userId}});
+        if (!patient || appointment.patientId !== patient.id) {
+            return next(errors.forbidden('You can only confirm your own appointment.'));
+        }
         if (!appointment.doctorId || !appointment.startAt || !appointment.endAt) {
             return next(errors.badRequest('The appointment must be assigned to a doctor and time before confirmation.'));
         }
