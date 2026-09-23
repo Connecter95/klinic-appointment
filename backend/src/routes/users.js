@@ -1,12 +1,13 @@
 const express = require('express');
 const router = express.Router();
 const controllers = require('../controllers/users');
+const {requireAuth, requireRole} = require('../middlewares/auth');
 
-router.get('/users', controllers.getAll);
+router.get('/users', requireAuth, requireRole('receptionist'), controllers.getAll);
 
 // router.post('/users', controllers.create); 
 
-router.get('/users/:id', controllers.getById); 
+router.get('/users/:id', requireAuth, requireRole('receptionist'), controllers.getById);
 
 // router.put('/users/:id', controllers.update);
 

@@ -1,8 +1,10 @@
 const AppointmentModel = require('../models').Appointment;
 const PatientModel = require('../models').Patient;
+const DoctorModel = require('../models').Doctor;
 const db = require('../models');
+const {Op} = require('sequelize');
 const errors = require('../errors');
-const {assertAvailableSlot} = require('../services/appointmentAvailability');
+const {assertAvailableSlot, getAvailableSlotsInRange} = require('../services/appointmentAvailability');
 
 const bookingConflict = () => errors.duplicate('The doctor time slot');
 
@@ -14,11 +16,24 @@ const appointmentIncludes = [
 exports.getAll = async (req, res, next) => {
     try {
         const where = {};
-        const {status, patientId, doctorId, page, limit} = req.query;
+        const {status, patientId, doctorId, from, to, page, limit} = req.query;
 
         if (status) where.status = status;
         if (patientId) where.patientId = patientId;
         if (doctorId) where.doctorId = doctorId;
+        if (from || to) {
+            const start = from ? new Date(`${from}T00:00:00.000Z`) : null;
+            const end = to ? new Date(`${to}T00:00:00.000Z`) : null;
+            if ((start && Number.isNaN(start.getTime())) || (end && Number.isNaN(end.getTime()))) {
+                return next(errors.badRequest('from and to must be valid dates.'));
+            }
+            if (start && end && start > end) {
+                return next(errors.badRequest('from must be before or equal to to.'));
+            }
+            where.startAt = {};
+            if (start) where.startAt[Op.gte] = start;
+            if (end) where.startAt[Op.lt] = new Date(end.getTime() + 86400000);
+        }
 
         const result = await AppointmentModel.getAllPaginated({
             where,
@@ -31,6 +46,71 @@ exports.getAll = async (req, res, next) => {
         res.json(result);
     } catch (ex) {
         next(errors.database(ex));
+    }
+};
+
+exports.getSchedule = async (req, res, next) => {
+    try {
+        const {from, to, doctorId, status = 'all'} = req.query;
+        const allowedStatuses = ['all', 'open', 'pending', 'approved', 'rejected', 'cancelled', 'completed'];
+        if (!from || !to) return next(errors.badRequest('from and to dates are required.'));
+        if (!allowedStatuses.includes(status)) return next(errors.badRequest('status is not supported.'));
+
+        const start = new Date(`${from}T00:00:00.000Z`);
+        const end = new Date(`${to}T00:00:00.000Z`);
+        if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || start > end) {
+            return next(errors.badRequest('from and to must be valid dates.'));
+        }
+
+        const doctors = await DoctorModel.findAll({
+            where: doctorId ? {id: doctorId} : undefined,
+            order: [['name', 'ASC']]
+        });
+        const appointments = status === 'open' ? [] : await AppointmentModel.findAll({
+            where: {
+                ...(doctorId ? {doctorId} : {}),
+                ...(status !== 'all' ? {status} : {}),
+                startAt: {[Op.gte]: start, [Op.lt]: new Date(end.getTime() + 86400000)}
+            },
+            include: appointmentIncludes,
+            order: [['startAt', 'ASC']]
+        });
+        const bookings = appointments.map((appointment) => ({
+            id: appointment.id,
+            date: appointment.startAt.toISOString().slice(0, 10),
+            startAt: appointment.startAt,
+            endAt: appointment.endAt,
+            status: 'booked',
+            appointmentStatus: appointment.status,
+            doctorId: appointment.doctorId,
+            patientName: appointment.patient?.name || 'Patient',
+            doctorName: appointment.doctor?.name || 'Unassigned doctor',
+            statusLabel: appointment.status,
+            note: appointment.patient?.phone || 'No patient note'
+        }));
+        const bookedKeys = new Set(bookings.map((slot) => `${slot.doctorId}|${slot.startAt.toISOString()}`));
+        const openSlots = status === 'pending' || status === 'approved' || status === 'rejected' || status === 'cancelled' || status === 'completed'
+            ? []
+            : (await Promise.all(doctors.map(async (doctor) => {
+                const days = await getAvailableSlotsInRange(doctor.id, from, to);
+                return days.flatMap((day) => day.slots.map((slot) => ({
+                    id: `open-${doctor.id}-${day.date}-${slot.startAt.toISOString()}`,
+                    date: day.date,
+                    startAt: slot.startAt,
+                    endAt: slot.endAt,
+                    status: 'open',
+                    appointmentStatus: 'open',
+                    doctorId: doctor.id,
+                    patientName: '',
+                    doctorName: doctor.name,
+                    statusLabel: 'Available',
+                    note: 'Open consultation slot'
+                })));
+            }))).flat().filter((slot) => !bookedKeys.has(`${slot.doctorId}|${slot.startAt.toISOString()}`));
+
+        res.json({from, to, slots: [...bookings, ...openSlots].sort((left, right) => new Date(left.startAt) - new Date(right.startAt))});
+    } catch (ex) {
+        next(ex.status ? ex : errors.database(ex));
     }
 };
 

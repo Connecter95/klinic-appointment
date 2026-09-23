@@ -8,6 +8,8 @@ import Select from "primevue/select";
 import Dialog from "primevue/dialog";
 import Message from "primevue/message";
 import SelectButton from "primevue/selectbutton";
+import DataTable from "primevue/datatable";
+import Column from "primevue/column";
 import Toast from "primevue/toast";
 import ProgressSpinner from "primevue/progressspinner";
 import { useToast } from "primevue/usetoast";
@@ -92,6 +94,8 @@ const signIn = async () => {
   }
   localStorage.setItem("klinic-session", JSON.stringify(session.value));
   await loadDoctors();
+  await loadReceptionData();
+  if (session.value.role === "receptionist") screen.value = "schedule";
 };
 const signOut = () => {
   session.value = null;
@@ -99,6 +103,9 @@ const signOut = () => {
 };
 
 const screen = ref("booking");
+const receptionistUsers = ref([]);
+const receptionistDoctors = ref([]);
+const receptionistLoading = ref(false);
 const selectedDoctor = ref(null);
 const fromDate = ref(new Date(today));
 const toDate = ref(addDays(today, 7));
@@ -197,7 +204,11 @@ const loadAvailability = async () => {
   }
 };
 onMounted(() => {
-  if (session.value) loadDoctors();
+  if (session.value) {
+    loadDoctors();
+    loadReceptionData();
+    if (session.value.role === "receptionist") screen.value = "schedule";
+  }
 });
 watch([selectedDoctor, fromDate, toDate], loadAvailability);
 watch(fromDate, (value) => {
@@ -270,6 +281,15 @@ const scheduleModes = [
 ];
 const scheduleDate = ref(new Date(today));
 const selectedBooking = ref(null);
+const scheduleLoading = ref(false);
+const scheduleDoctorFilter = ref("all");
+const scheduleStatusFilter = ref("all");
+const scheduleStatusOptions = [
+  { label: "All statuses", value: "all" },
+  { label: "Open", value: "open" },
+  { label: "Pending", value: "pending" },
+  { label: "Approved", value: "approved" },
+];
 const scheduleDates = computed(() =>
   scheduleMode.value === "day"
     ? [scheduleDate.value]
@@ -277,11 +297,7 @@ const scheduleDates = computed(() =>
         addDays(scheduleDate.value, index),
       ),
 );
-const scheduleSlots = computed(() =>
-  scheduleDates.value.flatMap((date, day) =>
-    buildReceptionSlots(key(date), day),
-  ),
-);
+const scheduleSlots = ref([]);
 const moveSchedule = (amount) => {
   scheduleDate.value = addDays(
     scheduleDate.value,
@@ -289,36 +305,58 @@ const moveSchedule = (amount) => {
   );
 };
 
-function buildSlots(date, doctorId) {
-  const start = new Date(`${date}T09:00:00`);
-  return Array.from({ length: 16 }, (_, index) => {
-    const startAt = new Date(
-      start.getTime() + index * 30 * 60000 + (index >= 8 ? 60 * 60000 : 0),
-    );
-    const endAt = new Date(startAt.getTime() + 30 * 60000);
-    return {
-      id: `${doctorId}-${date}-${index}`,
-      date,
-      startAt: startAt.toISOString(),
-      endAt: endAt.toISOString(),
-      status:
-        doctorId === doctors.value[0].id && index === 3 ? "booked" : "open",
-      patientName: "Unavailable",
-    };
-  });
-}
-function buildReceptionSlots(date, day) {
-  return buildSlots(date, doctors.value[day % doctors.value.length].id).map(
-    (slot, index) => ({
-      ...slot,
-      status: (index + day) % 4 === 0 ? "booked" : "open",
-      patientName: ["Maya Patel", "Noah Williams", "Lin Chen"][day % 3],
-      doctorName: doctors.value[day % doctors.value.length].name,
-      statusLabel: index % 3 === 0 ? "Confirmed" : "Awaiting confirmation",
-      note: "First visit · 30 min",
-    }),
-  );
-}
+const fetchAllPages = async (path) => {
+  const rows = [];
+  let page = 1;
+  let totalPages = 1;
+  do {
+    const response = await fetch(`${API}${path}${path.includes("?") ? "&" : "?"}page=${page}&limit=100`, { headers: authHeaders() });
+    if (!response.ok) throw new Error("Reception data could not be loaded.");
+    const result = await response.json();
+    rows.push(...(result.rows || result));
+    totalPages = result.totalPages || 1;
+    page += 1;
+  } while (page <= totalPages);
+  return rows;
+};
+
+const loadScheduleData = async () => {
+  if (session.value?.role !== "receptionist") return;
+  scheduleLoading.value = true;
+  try {
+    const from = key(scheduleDates.value[0]);
+    const to = key(scheduleDates.value[scheduleDates.value.length - 1]);
+    const params = new URLSearchParams({ from, to, status: scheduleStatusFilter.value });
+    if (scheduleDoctorFilter.value !== "all") params.set("doctorId", scheduleDoctorFilter.value);
+    const response = await fetch(`${API}/schedule?${params}`, { headers: authHeaders() });
+    if (!response.ok) throw new Error("Schedule could not be loaded.");
+    const result = await response.json();
+    scheduleSlots.value = result.slots || [];
+  } catch (error) {
+    toast.add({ severity: "error", summary: "Could not load schedule", detail: error.message, life: 5000 });
+  } finally {
+    scheduleLoading.value = false;
+  }
+};
+
+const loadReceptionData = async () => {
+  if (session.value?.role !== "receptionist") return;
+  receptionistLoading.value = true;
+  try {
+    const [users, doctors] = await Promise.all([
+      fetchAllPages("/users"),
+      fetchAllPages("/doctors"),
+    ]);
+    receptionistUsers.value = users;
+    receptionistDoctors.value = doctors;
+    await loadScheduleData();
+  } catch (error) {
+    toast.add({ severity: "error", summary: "Could not load front desk data", detail: error.message, life: 5000 });
+  } finally {
+    receptionistLoading.value = false;
+  }
+};
+watch([scheduleDate, scheduleMode, scheduleDoctorFilter, scheduleStatusFilter], loadScheduleData);
 </script>
 
 <template>
@@ -379,18 +417,32 @@ function buildReceptionSlots(date, day) {
       </div>
       <nav>
         <button
+          v-if="session.role === 'patient'"
           :class="{ active: screen === 'booking' }"
           @click="screen = 'booking'"
         >
-          <i class="pi pi-calendar" />{{
-            session.role === "patient" ? "Find an appointment" : "Patient view"
-          }}</button
+          <i class="pi pi-calendar" />Find an appointment
+        </button
         ><button
           v-if="session.role === 'receptionist'"
           :class="{ active: screen === 'schedule' }"
           @click="screen = 'schedule'"
         >
           <i class="pi pi-th-large" />Schedule board
+        </button>
+        <button
+          v-if="session.role === 'receptionist'"
+          :class="{ active: screen === 'patients' }"
+          @click="screen = 'patients'"
+        >
+          <i class="pi pi-users" />Patients
+        </button>
+        <button
+          v-if="session.role === 'receptionist'"
+          :class="{ active: screen === 'doctors' }"
+          @click="screen = 'doctors'"
+        >
+          <i class="pi pi-user-md" />Doctors
         </button>
       </nav>
       <div class="sidebar-bottom">
@@ -532,7 +584,34 @@ function buildReceptionSlots(date, day) {
           </div>
         </div>
       </section>
-      <section v-else class="page">
+      <section v-else-if="screen === 'patients'" class="page">
+        <header class="page-header">
+          <div><span class="kicker">Front desk</span><h1>Patients</h1><p>Searchable patient records from the backend.</p></div>
+        </header>
+        <div class="data-panel">
+          <ProgressSpinner v-if="receptionistLoading" strokeWidth="4" />
+          <DataTable v-else :value="receptionistUsers" paginator :rows="15" stripedRows responsiveLayout="scroll">
+            <Column field="name" header="Name" sortable />
+            <Column field="email" header="Email" sortable />
+            <Column field="role" header="Role" sortable />
+            <Column header="Phone"><template #body="{ data }">{{ data.patient?.phone || "—" }}</template></Column>
+          </DataTable>
+        </div>
+      </section>
+      <section v-else-if="screen === 'doctors'" class="page">
+        <header class="page-header">
+          <div><span class="kicker">Front desk</span><h1>Doctors</h1><p>Care team records and consultation settings.</p></div>
+        </header>
+        <div class="data-panel">
+          <ProgressSpinner v-if="receptionistLoading" strokeWidth="4" />
+          <DataTable v-else :value="receptionistDoctors" paginator :rows="15" stripedRows responsiveLayout="scroll">
+            <Column field="name" header="Doctor" sortable />
+            <Column field="specialization" header="Specialization" sortable />
+            <Column field="consultationMinutes" header="Minutes" sortable />
+          </DataTable>
+        </div>
+      </section>
+      <section v-else-if="screen === 'schedule'" class="page">
         <header class="page-header">
           <div>
             <span class="kicker">Front desk</span>
@@ -571,21 +650,45 @@ function buildReceptionSlots(date, day) {
             text
             label="Today"
             @click="scheduleDate = new Date(today)"
-          /><span class="toolbar-spacer" /><span class="legend"
+          /><span class="toolbar-spacer" /><label class="schedule-filter"
+            >Doctor<Select
+              v-model="scheduleDoctorFilter"
+              :options="[{ label: 'All doctors', value: 'all' }, ...receptionistDoctors.map((doctor) => ({ label: doctor.name, value: doctor.id }))]"
+              optionLabel="label"
+              optionValue="value"
+              aria-label="Filter schedule by doctor"
+            /></label
+          ><label class="schedule-filter"
+            >Status<Select
+              v-model="scheduleStatusFilter"
+              :options="scheduleStatusOptions"
+              optionLabel="label"
+              optionValue="value"
+              aria-label="Filter schedule by status"
+            /></label
+          ><span class="legend"
             ><span><b class="booked-dot" />Booked</span
             ><span><b class="open-dot" />Open</span></span
           >
         </div>
-        <SlotGrid
-          :slots="scheduleSlots"
-          :mode="scheduleMode"
-          :selected-id="selectedBooking?.id"
-          @select="selectedBooking = $event"
-        />
-        <div class="schedule-note">
-          <i class="pi pi-info-circle" /> Click any booking to see patient,
-          doctor, status, and notes.
+        <div v-if="scheduleLoading" class="schedule-loading" role="status" aria-live="polite">
+          <ProgressSpinner strokeWidth="4" />
+          <strong>Loading the schedule</strong>
+          <span>Gathering appointments and availability for {{ receptionistDoctors.length }} doctors…</span>
         </div>
+        <template v-else>
+          <SlotGrid
+            :slots="scheduleSlots"
+            :days="scheduleDates.map(key)"
+            :mode="scheduleMode"
+            :selected-id="selectedBooking?.id"
+            @select="selectedBooking = $event"
+          />
+          <div class="schedule-note">
+            <i class="pi pi-info-circle" /> Click any booking to see patient,
+            doctor, status, and notes.
+          </div>
+        </template>
       </section>
     </main>
   </div>

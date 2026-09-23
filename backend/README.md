@@ -103,6 +103,15 @@ Authorization: Bearer <token>
 
 Patient booking routes require the `patient` role. Receptionist assignment and schedule routes require the `receptionist` role.
 
+Receptionist schedule data can be loaded for a visible day or week with:
+
+```http
+GET /schedule?from=2026-09-23&to=2026-09-29&doctorId=<optional>&status=all
+Authorization: Bearer <receptionist-token>
+```
+
+The `from` and `to` filters are inclusive. The optional `doctorId` and `status` filters are applied by the endpoint, which returns one merged `slots` array containing patient and doctor details for bookings and open consultation slots. This keeps the receptionist schedule to one frontend request per range or filter change.
+
 ## Appointment Workflow
 
 Get available slots for a doctor:
