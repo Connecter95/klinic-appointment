@@ -298,6 +298,63 @@ const scheduleDates = computed(() =>
       ),
 );
 const scheduleSlots = ref([]);
+const displayScheduleSlots = computed(() => {
+  const grouped = new Map();
+  const result = [];
+
+  for (const slot of scheduleSlots.value) {
+    if (scheduleDoctorFilter.value !== "all") {
+      result.push(slot.status === "open" ? { ...slot, compactOpen: true } : slot);
+      continue;
+    }
+
+    const groupKey = `${slot.date}|${slot.startAt}`;
+    const existing = grouped.get(groupKey);
+    if (existing) {
+      if (slot.status === "open") {
+        existing.openSlots.push(slot);
+        existing.availableDoctors.push({ id: slot.doctorId, name: slot.doctorName, durationMinutes: slot.durationMinutes });
+      } else {
+        existing.bookedSlots.push(slot);
+      }
+      continue;
+    }
+
+    grouped.set(groupKey, {
+      ...slot,
+      id: `time-group-${groupKey}`,
+      status: slot.status === "open" ? "open" : "booked",
+      timeGroup: true,
+      doctorName: "Multiple doctors",
+      bookedSlots: slot.status === "open" ? [] : [slot],
+      openSlots: slot.status === "open" ? [slot] : [],
+      availableDoctors: slot.status === "open"
+        ? [{ id: slot.doctorId, name: slot.doctorName, durationMinutes: slot.durationMinutes }]
+        : [],
+    });
+  }
+
+  for (const groupedSlot of grouped.values()) {
+    if (groupedSlot.bookedSlots.length && groupedSlot.openSlots.length) groupedSlot.status = "mixed";
+    result.push(groupedSlot);
+  }
+
+  return result.sort((left, right) => new Date(left.startAt) - new Date(right.startAt));
+});
+const selectedOpenDurationGroups = computed(() => {
+  if (!selectedBooking.value?.openSlots) return [];
+  const groups = new Map();
+  for (const slot of selectedBooking.value.openSlots) {
+    const duration = slot.durationMinutes || Math.round((new Date(slot.endAt) - new Date(slot.startAt)) / 60000);
+    if (!groups.has(duration)) groups.set(duration, []);
+    groups.get(duration).push({ id: slot.doctorId, name: slot.doctorName });
+  }
+  return [...groups.entries()].sort(([left], [right]) => left - right).map(([duration, doctors]) => ({ duration, doctors }));
+});
+const selectedBookedSlots = computed(() => selectedBooking.value?.bookedSlots || []);
+const selectScheduleSlot = (slot) => {
+  selectedBooking.value = slot;
+};
 const moveSchedule = (amount) => {
   scheduleDate.value = addDays(
     scheduleDate.value,
@@ -678,11 +735,11 @@ watch([scheduleDate, scheduleMode, scheduleDoctorFilter, scheduleStatusFilter], 
         </div>
         <template v-else>
           <SlotGrid
-            :slots="scheduleSlots"
+            :slots="displayScheduleSlots"
             :days="scheduleDates.map(key)"
             :mode="scheduleMode"
             :selected-id="selectedBooking?.id"
-            @select="selectedBooking = $event"
+            @select="selectScheduleSlot"
           />
           <div class="schedule-note">
             <i class="pi pi-info-circle" /> Click any booking to see patient,
@@ -718,10 +775,48 @@ watch([scheduleDate, scheduleMode, scheduleDoctorFilter, scheduleStatusFilter], 
   <Dialog
     :visible="Boolean(selectedBooking)"
     modal
-    header="Booking details"
+    :header="selectedBooking?.timeGroup ? 'Schedule details' : (selectedBooking?.status === 'open' ? 'Open doctors' : 'Booking details')"
     :style="{ width: 'min(92vw, 430px)' }"
     @update:visible="selectedBooking = null"
-    ><div v-if="selectedBooking" class="booking-details">
+    ><div v-if="selectedBooking?.timeGroup" class="booking-details">
+      <span class="kicker">Time group</span>
+      <h2>{{ time(selectedBooking.startAt) }}</h2>
+      <p class="slot-dialog-time">
+        {{ formatDate(selectedBooking.startAt) }},
+        {{ time(selectedBooking.startAt) }} – {{ time(selectedBooking.endAt) }}
+      </p>
+      <div v-if="selectedBookedSlots.length" class="duration-group">
+        <div class="duration-group-heading"><strong>Booked</strong><span>{{ selectedBookedSlots.length }}</span></div>
+        <ul class="available-doctor-list booked-list">
+          <li v-for="booking in selectedBookedSlots" :key="booking.id">
+            <span class="avatar">{{ booking.doctorName.split(" ").map((part) => part[0]).join("") }}</span>
+            <span><strong>{{ booking.doctorName }}</strong><small>{{ booking.patientName }} · {{ booking.statusLabel }}</small><small class="booking-time">{{ time(booking.startAt) }} – {{ time(booking.endAt) }}</small></span>
+          </li>
+        </ul>
+      </div>
+      <div v-for="group in selectedOpenDurationGroups" :key="group.duration" class="duration-group">
+        <div class="duration-group-heading"><strong>{{ group.duration }} minutes</strong><span>{{ group.doctors.length }} open</span></div>
+        <ul class="available-doctor-list">
+          <li v-for="doctor in group.doctors" :key="doctor.id">
+            <span class="avatar">{{ doctor.name.split(" ").map((part) => part[0]).join("") }}</span>
+            <strong>{{ doctor.name }}</strong>
+          </li>
+        </ul>
+      </div>
+    </div><div v-else-if="selectedBooking?.status === 'open'" class="booking-details">
+      <span class="kicker">Open slot</span>
+      <h2>{{ selectedBooking.doctorName }}</h2>
+      <dl>
+        <dt>Time</dt>
+        <dd>
+          {{ formatDate(selectedBooking.startAt) }},
+          {{ time(selectedBooking.startAt) }} –
+          {{ time(selectedBooking.endAt) }}
+        </dd>
+        <dt>Note</dt>
+        <dd>{{ selectedBooking.note }}</dd>
+      </dl>
+    </div><div v-else-if="selectedBooking" class="booking-details">
       <span class="kicker">{{ selectedBooking.statusLabel }}</span>
       <h2>{{ selectedBooking.patientName }}</h2>
       <dl>

@@ -101,6 +101,7 @@ exports.getSchedule = async (req, res, next) => {
                     status: 'open',
                     appointmentStatus: 'open',
                     doctorId: doctor.id,
+                    durationMinutes: doctor.consultationMinutes,
                     patientName: '',
                     doctorName: doctor.name,
                     statusLabel: 'Available',
